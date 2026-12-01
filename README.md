@@ -80,10 +80,9 @@ identifier, which is why the app's Kotlin sources live in
 existing phone **upgrades in place** rather than becoming a second app with an
 empty database.
 
-> `src-tauri/gen/android` is gitignored. `tauri android init` regenerates it from
-the identifier, which would drop both that pin and the four Kotlin plugins
-(`GallerySaver`, `PDFSaver`, `BackupSaver`, `BackupSharer`) — re-apply them after
-any regeneration.
+`src-tauri/gen/android` is generated. Keep Android customizations in
+`src-tauri/android-overlay`. The Android dev/build hook runs `node scripts/prepare-android.mjs`
+to restore the pinned package ID, native plugins, and updater after `tauri android init`.
 
 Full details, including what is and is not verified, are in
 **[docs/apple-build.md](docs/apple-build.md)**.
@@ -114,12 +113,29 @@ npm run tauri android build -- --debug --target aarch64
 adb install -r src-tauri/gen/android/app/build/outputs/apk/universal/debug/app-universal-debug.apk
 ```
 
-**Release build (all 4 ABIs) + install:**
+### Android releases and automatic updates
+
+Push a stable version tag on the commit to release, for example `git tag v0.1.1` followed by
+`git push origin v0.1.1`. GitHub Actions builds a universal APK using the version from the tag
+and publishes `RentEase-0.1.1-unsigned.apk`. The workflow requires no signing secrets.
+[RentEase releases](https://github.com/Didigzz/BHMS/releases)
+
+Android requires a signature to install an APK. To enable updates for that release, download
+the unsigned asset, sign it using the **same keystore as the installed app**, and attach the
+signed copy to the same release. With Android SDK Build Tools on your PATH, run
 
 ```bash
-npm run tauri android build        # output: .../apk/universal/release/app-universal-release-unsigned.apk
-adb install -r src-tauri/gen/android/app/build/outputs/apk/universal/release/app-universal-release-unsigned.apk
+apksigner sign --ks /path/to/rentease.jks --out RentEase-0.1.1.apk RentEase-0.1.1-unsigned.apk
+apksigner verify --verbose RentEase-0.1.1.apk
+gh release upload v0.1.1 RentEase-0.1.1.apk --repo Didigzz/BHMS
 ```
+
+Install the first updater-enabled signed APK manually (`adb install -r RentEase-0.1.1.apk`
+also works). On launch, RentEase checks the 30 most recent releases for the newest stable
+`RentEase-X.Y.Z.apk`. It skips unsigned-only releases and can retry when the app returns
+to the foreground after 15 minutes. Android asks
+the user to approve installation and may ask them to allow installs from RentEase.
+An in-place update preserves the local database.
 
 Notes:
 

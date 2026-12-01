@@ -1,0 +1,89 @@
+name: Android release APK
+
+on:
+  push:
+    tags: ['v[0-9]+.[0-9]+.[0-9]+']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: ${{ !github.event.deleted }}
+    runs-on: ubuntu-24.04
+    env:
+      NDK_VERSION: '27.0.12077973'
+      BUILD_TOOLS: '36.0.0'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Validate tag and generate Tauri version override
+        run: python3 scripts/android-release.py config "$GITHUB_REF_NAME" > "$RUNNER_TEMP/release.json"
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Install build dependencies
+        run: |
+          npm ci
+          rustup target add aarch64-linux-android armv7-linux-androideabi i686-linux-android x86_64-linux-android
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;$BUILD_TOOLS" "ndk;$NDK_VERSION"
+          echo "NDK_HOME=$ANDROID_HOME/ndk/$NDK_VERSION" >> "$GITHUB_ENV"
+
+      - name: Generate Android project and apply RentEase native sources
+        run: |
+          npm run tauri -- android init --ci --skip-targets-install
+          node scripts/prepare-android.mjs
+          npm run icons
+
+      - name: Build universal release APK for all four Android targets
+        run: npm run tauri -- android build --ci --apk --config "$RUNNER_TEMP/release.json"
+
+      - name: Verify installed versions, native libraries and unsigned status
+        run: |
+          apk=src-tauri/gen/android/app/build/outputs/apk/universal/release/app-universal-release-unsigned.apk
+          python3 scripts/android-release.py verify "$GITHUB_REF_NAME" "$apk" "$ANDROID_HOME/build-tools/$BUILD_TOOLS"
+          mkdir -p release
+          cp "$apk" "release/RentEase-${GITHUB_REF_NAME#v}-unsigned.apk"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: verified-apk
+          path: release/RentEase-*-unsigned.apk
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 3
+
+  publish:
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: verified-apk
+          path: release
+      - name: Publish unsigned APK to tag release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          asset="release/RentEase-${GITHUB_REF_NAME#v}-unsigned.apk"
+          if gh release view "$GITHUB_REF_NAME" >/dev/null; then
+            gh release upload "$GITHUB_REF_NAME" "$asset" --clobber
+          else
+            gh release create "$GITHUB_REF_NAME" "$asset" --verify-tag --generate-notes
+          fi
