@@ -7,7 +7,8 @@
    renders the same 560px column. The 96px bottom padding is dock clearance and
    is needed everywhere now that the floating dock exists at every width. */
 main {
-  max-width: 560px;
+  box-sizing: border-box;
+  max-width: var(--page-width);
   margin: 0 auto;
   /* This build is edge-to-edge (MainActivity calls enableEdgeToEdge(),
      targetSdk is 36, and app.html sets viewport-fit=cover), so the status bar

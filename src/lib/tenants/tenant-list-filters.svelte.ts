@@ -2,6 +2,7 @@ import { goto } from "$app/navigation";
 import { page } from "$app/state";
 import { BUCKETS, bucketOf, parseBucket, type TenantBucket } from "$lib/tenants/tenant-filter";
 import type { Room, Tenant } from "$lib/tenants/types";
+import { roomLabel } from "$lib/ui/format";
 
 /**
  * Search + URL-backed filters for the tenants page.
@@ -117,7 +118,8 @@ export function createTenantListFilters(options: {
   const activeEmptyMessage = $derived.by(() => {
     const q = searchQuery.trim();
     if (q) return `No tenants match “${q}”.`;
-    return BUCKETS.find((b) => b.key === statusFilter)?.empty ?? `No tenants match “${q}”.`;
+    if (filterRoom) return `No matching tenants in ${roomLabel(filterRoom.room_number)}.`;
+    return BUCKETS.find((b) => b.key === statusFilter)?.empty ?? "No matching tenants.";
   });
 
   return {

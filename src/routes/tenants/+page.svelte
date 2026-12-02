@@ -21,8 +21,11 @@
   import Plus from "@lucide/svelte/icons/plus";
   import type { PaymentRecord, Room, Tenant } from "../../lib/tenants/types";
 
-  let tenants: Tenant[] = $state([]);
-  let rooms: Room[] = $state([]);
+  let snapshot = $state.raw<{ tenants: Tenant[]; rooms: Room[] } | null>(null);
+  const tenants = $derived(snapshot?.tenants ?? []);
+  const rooms = $derived(snapshot?.rooms ?? []);
+  let latestLoad = 0;
+  let loadError: string | null = $state(null);
   let loading = $state(true);
   let error: string | null = $state(null);
   let view: "active" | "archived" = $state("active");
@@ -46,7 +49,8 @@
     getActive: () => activeTenants,
     getArchived: () => archivedTenants,
     getRooms: () => rooms,
-    isLoading: () => loading,
+    // A failed first read must not freeze the URL bucket against an empty list.
+    isLoading: () => snapshot === null,
     onBeforeMutate: () => {
       moreOptionsId = null;
     },
@@ -88,15 +92,15 @@
   }
 
   async function loadData() {
-    // Cards start collapsed on every list re-render (tenant-more-options-spec §R5).
-    moreOptionsId = null;
+    const request = ++latestLoad;
+    loading = true;
     try {
       const db = await getDb();
-      tenants = await db.select<Tenant[]>(
+      const tenants = await db.select<Tenant[]>(
         `SELECT t.*, r.room_number FROM tenants t
          JOIN rooms r ON r.id = t.room_id ORDER BY t.id`
       );
-      rooms = await db.select<Room[]>(
+      const rooms = await db.select<Room[]>(
         `SELECT r.id, r.room_number, r.capacity, r.monthly_rate, r.maintenance,
                 COALESCE((SELECT SUM(t.beds_occupied) FROM tenants t WHERE t.room_id = r.id AND t.moved_out_date IS NULL), 0) AS occupied_beds,
                 (SELECT COUNT(*) FROM reservations x WHERE x.room_id = r.id AND x.status = 'active' AND x.hold_type = 'whole') AS whole_reservations,
@@ -104,10 +108,14 @@
                           AND x.status = 'active' AND x.hold_type IN ('bed','custom')), 0) AS held_beds
          FROM rooms r ORDER BY r.id`
       );
+      if (request !== latestLoad) return;
+      snapshot = { tenants, rooms };
+      moreOptionsId = null;
+      loadError = null;
     } catch (e) {
-      error = `Failed to load data: ${String(e)}`;
+      if (request === latestLoad) loadError = `Failed to load tenants: ${String(e)}`;
     } finally {
-      loading = false;
+      if (request === latestLoad) loading = false;
     }
   }
 
@@ -147,11 +155,9 @@
 <main>
   <header class="page-header with-action">
     <div>
-      <p class="eyebrow">People</p>
       <h1>Tenants</h1>
-      <p class="subtitle">{activeTenants.length} tenant{activeTenants.length === 1 ? "" : "s"} in total</p>
     </div>
-    {#if view === "active"}
+    {#if view === "active" && activeTenants.length > 0}
       <button
         class="btn btn-primary btn-icon"
         onclick={openAdd}
@@ -168,9 +174,21 @@
     <div class="alert">{error}</div>
   {/if}
 
-  {#if !loading}
+  {#if loadError}
+    <div class="alert" role="alert">
+      {loadError}
+      {#if snapshot}Showing the last loaded tenant list.{/if}
+      <button type="button" class="btn btn-small" onclick={loadData} disabled={loading}>
+        {loading ? "Retrying…" : "Retry"}
+      </button>
+    </div>
+  {/if}
+
+  {#if snapshot}
     <TenantListToolbar
       view={view}
+      activeCount={activeTenants.length}
+      archivedCount={archivedTenants.length}
       onView={(next) => {
         view = next;
         moreOptionsId = null;
@@ -283,9 +301,9 @@
     />
   {/if}
 
-  {#if loading}
+  {#if !snapshot && loading}
     <SkeletonList count={4} />
-  {:else if view === "active"}
+  {:else if snapshot && view === "active"}
     {#if activeTenants.length === 0}
       <div class="card empty">
         <p class="muted">No tenants yet. Add one to link a room.</p>
@@ -311,7 +329,7 @@
         {/each}
       </ul>
     {/if}
-  {:else}
+  {:else if snapshot}
     {#if archivedTenants.length === 0}
       <div class="card empty">
         <p class="muted">No archived tenants. Moved-out tenants appear here.</p>

@@ -81,7 +81,7 @@ export function getPaymentStatus(dueDate: string, today: Date = new Date(), last
  * the due date is still ahead). Exact-date comparison: the due day itself is
  * 0. Callers guard against unparseable dates before using the result.
  */
-function daysSinceDue(dueDate: string, today: Date): number {
+export function daysSinceDue(dueDate: string, today: Date): number {
   const due = parseIsoDate(dueDate);
   if (!due) return Number.NaN;
   return Math.round((startOfDay(today).getTime() - startOfDay(due).getTime()) / 86_400_000);

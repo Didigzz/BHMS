@@ -286,7 +286,7 @@
   {/if}
 
   {#if detailRoom}
-    <RoomDetailSheet room={detailRoom} onClose={() => (detailRoom = null)} />
+    <RoomDetailSheet room={detailRoom} onClose={() => (detailRoom = null)} onDataChanged={loadRooms} />
   {/if}
 
   {#if !loading}

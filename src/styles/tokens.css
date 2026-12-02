@@ -3,6 +3,8 @@
 
 /* ---- base theme ---- */
 :root {
+  --page-width: 560px; /* Outer width including the page gutters. */
+
   /* ---- vertical rhythm ---- */
   /* One scale for the whole app, stated as a rule:
 

@@ -35,7 +35,7 @@
   const MORE = NAV.slice(3);
 
   const pathname = $derived(page.url.pathname);
-  const activeIndex = $derived(Math.max(0, TABS.findIndex((t) => t.isActive(pathname))));
+  const activeIndex = $derived(TABS.findIndex((t) => t.isActive(pathname)));
   const moreActive = $derived(MORE.some((m) => pathname.startsWith(m.href)));
 
   let menuOpen = $state(false);
@@ -63,8 +63,10 @@
      keep in sync — a maximized window renders the phone layout too. -->
 <nav class="dock" aria-label="Main navigation">
   <div class="pill">
-    <span class="thumb" style:--i={activeIndex} aria-hidden="true"></span>
-    {#each TABS as tab, i}
+    {#if activeIndex >= 0}
+      <span class="thumb" style:--i={activeIndex} aria-hidden="true"></span>
+    {/if}
+    {#each TABS as tab, i (tab.href)}
       <a
         href={tab.href}
         class="tab"
@@ -107,7 +109,7 @@
     display: flex;
     align-items: center;
     gap: 10px;
-    max-width: 560px;
+    max-width: var(--page-width);
     margin: 0 auto;
     padding: 0 16px calc(env(safe-area-inset-bottom) + 14px);
     box-sizing: border-box;
@@ -153,6 +155,7 @@
   }
 
   .tab {
+    position: relative; /* Keep the icon and label above the tinted thumb. */
     flex: 1;
     min-width: 0;
     display: flex;

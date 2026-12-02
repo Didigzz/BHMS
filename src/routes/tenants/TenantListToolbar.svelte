@@ -2,11 +2,14 @@
   import { BUCKETS, type TenantBucket } from "$lib/tenants/tenant-filter";
   import type { Room } from "$lib/tenants/types";
   import Icon from "$lib/ui/Icon.svelte";
+  import { roomLabel } from "$lib/ui/format";
   import Search from "@lucide/svelte/icons/search";
 
   /** Active/Archived switch, ?room= chip, search box, and payment-status chips. */
   let {
     view,
+    activeCount,
+    archivedCount,
     onView,
     searchQuery = $bindable(""),
     statusFilter,
@@ -15,6 +18,8 @@
     onClearRoom,
   }: {
     view: "active" | "archived";
+    activeCount: number;
+    archivedCount: number;
     onView: (next: "active" | "archived") => void;
     searchQuery?: string;
     statusFilter: TenantBucket | null;
@@ -24,19 +29,19 @@
   } = $props();
 </script>
 
-<div class="segmented" role="tablist" aria-label="Tenant view">
-  <button class:active={view === "active"} onclick={() => onView("active")}>
-    Active
+<div class="segmented" role="group" aria-label="Tenant view">
+  <button class:active={view === "active"} aria-pressed={view === "active"} onclick={() => onView("active")}>
+    <span>Active <span class="count">{activeCount}</span></span>
   </button>
-  <button class:active={view === "archived"} onclick={() => onView("archived")}>
-    Archived
+  <button class:active={view === "archived"} aria-pressed={view === "archived"} onclick={() => onView("archived")}>
+    <span>Archived <span class="count">{archivedCount}</span></span>
   </button>
 </div>
 
 {#if filterRoom && view === "active"}
   <div class="room-filter-row">
     <span class="room-filter-chip">
-      Room {filterRoom.room_number}
+      {roomLabel(filterRoom.room_number)}
       <button type="button" class="room-filter-clear" aria-label="Clear room filter" onclick={onClearRoom}>
         ✕
       </button>
@@ -55,14 +60,15 @@
   />
 </div>
 
-{#if view === "active"}
+{#if view === "active" && (activeCount > 0 || statusFilter !== null)}
   <!-- Payment-status filter: tap a chip to narrow the Active list, tap the
        active chip again to clear (no "All" chip). -->
-  <div class="chips chips-scroll" role="tablist" aria-label="Payment status filter">
+  <div class="chips chips-scroll" role="group" aria-label="Payment status filter">
     {#each BUCKETS as bucket (bucket.key)}
       <button
         type="button"
         class:active={statusFilter === bucket.key}
+        aria-pressed={statusFilter === bucket.key}
         onclick={() => onSelectBucket(statusFilter === bucket.key ? null : bucket.key)}
       >
         {bucket.label}
@@ -72,6 +78,8 @@
 {/if}
 
 <style>
+  .count { margin-inline-start: var(--space-1); font-variant-numeric: tabular-nums; font-weight: 500; }
+
   /* ---- room filter chip (?room= param) ---- */
   .room-filter-row {
     margin-bottom: var(--space-3);

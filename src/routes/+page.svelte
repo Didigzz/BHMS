@@ -10,18 +10,21 @@
   import EarningsCard from "../lib/dashboard/EarningsCard.svelte";
   import { currentMonthKey, type EarningsPayment, type EarningsTenant } from "$lib/reports/earnings";
   import type { DashboardRoom, TenantChip } from "../lib/dashboard/types";
-  import Icon from "$lib/ui/Icon.svelte";
+
   import BrandLogo from "$lib/ui/BrandLogo.svelte";
   import SkeletonList from "$lib/ui/SkeletonList.svelte";
   import { bucketOf } from "$lib/tenants/tenant-filter";
-  import CircleAlert from "@lucide/svelte/icons/circle-alert";
-  import Clock from "@lucide/svelte/icons/clock";
 
-  let rooms: DashboardRoom[] = $state([]);
+
+  let snapshot = $state.raw<{
+    rooms: DashboardRoom[];
+    earningsTenants: EarningsTenant[];
+    earningsPayments: EarningsPayment[];
+  } | null>(null);
+  const rooms = $derived(snapshot?.rooms ?? []);
+  let latestLoad = 0;
   let loading = $state(true);
-  let error: string | null = $state(null);
-  let earningsTenants: EarningsTenant[] = $state([]);
-  let earningsPayments: EarningsPayment[] = $state([]);
+  let loadError: string | null = $state(null);
   let earningsMonth = $state(currentMonthKey());
 
   // Boarder detail sheet — which room's boarders are on display (read-only).
@@ -40,14 +43,11 @@
     };
   }
 
-  /**
-   * Load everything the dashboard shows. `silent` re-reads in the background —
-   * no loading flip, no cards unmounting, no scroll jump — which is how a
-   * payment recorded in the room sheet reaches the chips without a tab switch
-   * (dashboard-mobile-polish-spec §3).
-   */
-  async function loadDashboard(silent = false) {
-    if (!silent) loading = true;
+  // A room-sheet mutation or retry refreshes rooms and earnings together.
+  // Keep the cards (and any open sheet or receipt) mounted until it finishes.
+  async function loadDashboard() {
+    const request = ++latestLoad;
+    loading = true;
     try {
       const db = await getDb();
       const roomRows = await db.select<
@@ -70,12 +70,12 @@
       >("SELECT room_id, name, hold_type, bed_count FROM reservations WHERE status = 'active'");
       // Monthly earnings data: every tenant (incl. archived, for mid-month
       // move-outs) with their rate, plus all payment coverage.
-      earningsTenants = await db.select<EarningsTenant[]>(
+      const earningsTenants = await db.select<EarningsTenant[]>(
         `SELECT t.id, t.name, r.room_number, t.move_in_date, t.moved_out_date,
                 COALESCE(t.monthly_rate, r.monthly_rate) AS rate
          FROM tenants t JOIN rooms r ON r.id = t.room_id`
       );
-      earningsPayments = await db.select<EarningsPayment[]>(
+      const earningsPayments = await db.select<EarningsPayment[]>(
         "SELECT tenant_id, amount, covers_month, due_date FROM payments"
       );
 
@@ -104,7 +104,7 @@
         byReservation.set(r.room_id, entry);
       }
 
-      rooms = roomRows.map((r) => {
+      const rooms = roomRows.map((r) => {
         const tenants = byRoom.get(r.id) ?? [];
         const holds = byReservation.get(r.id);
         return {
@@ -114,36 +114,25 @@
           tenants,
         };
       });
+      if (request !== latestLoad) return;
+      snapshot = { rooms, earningsTenants, earningsPayments };
+      loadError = null;
     } catch (e) {
-      error = `Failed to load dashboard: ${String(e)}`;
+      if (request === latestLoad) loadError = `Failed to load dashboard: ${String(e)}`;
     } finally {
-      if (!silent) loading = false;
+      if (request === latestLoad) loading = false;
     }
   }
 
   onMount(loadDashboard);
 
-  /**
-   * Refresh the whole page in place after any successful mutation in the room
-   * sheet (payment, edit, apply, bed count, move-out, deposit refund). Silent
-   * by design: the sheet and its receipt stay open and nothing unmounts. A
-   * failed read keeps the last good data on screen.
-   *
-   * One path for rooms *and* earnings is deliberate — a callback that refreshed
-   * only half the page is what left an overdue chip red after payment
-   * (dashboard-mobile-polish-spec §3).
-   */
-  function refreshDashboard() {
-    void loadDashboard(true);
-  }
 
   // Stat cards count people (chips), not beds — a multi-bed tenant is still
   // one tenant.
   const totalTenants = $derived(rooms.reduce((acc, r) => acc + r.tenants.length, 0));
   const occupiedRooms = $derived(rooms.filter((r) => r.tenants.length > 0).length);
-  // Counts use the same buckets as the tenants page filters they link to, so
-  // "3 overdue" opens exactly those three cards — never a different set.
-  const overdueCount = $derived(
+  // Counts use the same buckets as the tenants page filters they link to.
+  const dueCount = $derived(
     rooms.reduce(
       (acc, r) =>
         acc +
@@ -168,32 +157,38 @@
 <main>
   <header class="page-header dashboard-head">
     <div class="brand-row"><BrandLogo size={30} /></div>
-    <p class="eyebrow">Overview</p>
+
     <h1>Dashboard</h1>
-    <p class="subtitle">At-a-glance overview of the boarding house</p>
+
   </header>
 
-  {#if error}
-    <div class="alert">{error}</div>
+  {#if loadError}
+    <div class="alert" role="alert">
+      {loadError}
+      {#if snapshot}Showing the last loaded dashboard.{/if}
+      <button type="button" class="btn btn-small" onclick={loadDashboard} disabled={loading}>
+        {loading ? "Retrying…" : "Retry"}
+      </button>
+    </div>
   {/if}
 
-  {#if loading}
+  {#if !snapshot && loading}
     <SkeletonList count={3} lines={3} hero />
-  {:else}
-    <EarningsCard tenants={earningsTenants} payments={earningsPayments} bind:month={earningsMonth} />
+  {:else if snapshot}
+    <EarningsCard tenants={snapshot.earningsTenants} payments={snapshot.earningsPayments} bind:month={earningsMonth} />
 
     {#if rooms.length > 0}
       <StatCards roomCount={rooms.length} tenantCount={totalTenants} occupiedCount={occupiedRooms} />
 
-      {#if overdueCount + dueSoonCount > 0}
+      {#if dueCount + dueSoonCount > 0}
         <section class="attention" aria-labelledby="attention-title">
           <h2 class="eyebrow" id="attention-title">Needs attention</h2>
           <div class="attention-grid">
-            {#if overdueCount > 0}
+            {#if dueCount > 0}
               <a class="attention-item overdue" href="/tenants?status=due">
-                <span class="attention-icon" aria-hidden="true"><Icon icon={CircleAlert} size={20} /></span>
+
                 <span class="attention-body">
-                  <strong>{overdueCount} overdue</strong>
+                  <strong>{dueCount} due today or overdue</strong>
                   <span>Review unpaid rent</span>
                 </span>
                 <span class="attention-chevron" aria-hidden="true">›</span>
@@ -201,10 +196,10 @@
             {/if}
             {#if dueSoonCount > 0}
               <a class="attention-item soon" href="/tenants?status=due-soon">
-                <span class="attention-icon" aria-hidden="true"><Icon icon={Clock} size={20} /></span>
+
                 <span class="attention-body">
                   <strong>{dueSoonCount} due soon</strong>
-                  <span>Coming up in the next 14 days</span>
+                  <span>Review upcoming rent</span>
                 </span>
                 <span class="attention-chevron" aria-hidden="true">›</span>
               </a>
@@ -218,11 +213,6 @@
         <span class="count">{rooms.length} total</span>
       </div>
 
-      <ul class="legend" aria-label="Payment status legend">
-        <li><span class="legend-dot green"></span> Paid / Current</li>
-        <li><span class="legend-dot yellow"></span> Due soon</li>
-        <li><span class="legend-dot red"></span> Overdue</li>
-      </ul>
 
       <ul class="list-stack">
         {#each rooms as room (room.id)}
@@ -241,32 +231,34 @@
   {#if detailRoom}
     <!-- `detailRoom` is a snapshot and stays the same object across refreshes:
          rebuilding it would remount the sheet and close an open receipt. -->
-    <RoomDetailSheet room={detailRoom} onClose={() => (detailRoom = null)} onDataChanged={refreshDashboard} />
+    <RoomDetailSheet room={detailRoom} onClose={() => (detailRoom = null)} onDataChanged={loadDashboard} />
   {/if}
 </main>
 
 <style>
   /* The app introduces itself here, then names the screen. */
   .brand-row {
-    margin-bottom: 18px;
+    margin-bottom: var(--space-3);
   }
 
-  /* ---- needs attention: two tappable, status-tinted rows ---- */
+
   .attention {
     margin-bottom: var(--space-4);
   }
 
   .attention-grid {
     display: grid;
-    gap: 8px;
+    gap: var(--space-2);
   }
 
   .attention-item {
     display: flex;
     align-items: center;
-    gap: 12px;
-    padding: 12px 14px;
-    border: 1px solid;
+    gap: var(--space-3);
+    padding: var(--space-3) var(--space-4);
+    background: var(--card);
+    color: var(--label-2);
+    border: 1px solid var(--separator);
     border-radius: var(--radius-card);
     text-decoration: none;
     -webkit-tap-highlight-color: transparent;
@@ -280,26 +272,12 @@
     opacity: 0.85;
   }
 
-  .attention-item.overdue {
+  .overdue strong {
     color: var(--red-deep);
-    background: var(--red-soft);
-    border-color: color-mix(in srgb, var(--red) 24%, transparent);
   }
 
-  .attention-item.soon {
+  .soon strong {
     color: var(--amber-deep);
-    background: var(--amber-soft);
-    border-color: color-mix(in srgb, var(--amber) 26%, transparent);
-  }
-
-  .attention-icon {
-    width: 34px;
-    height: 34px;
-    border-radius: 50%;
-    display: grid;
-    place-items: center;
-    flex-shrink: 0;
-    background: color-mix(in srgb, currentColor 12%, transparent);
   }
 
   .attention-body {
@@ -318,47 +296,14 @@
   .attention-body span {
     font-size: 0.78rem;
     font-weight: 600;
-    opacity: 0.75;
+
   }
 
   .attention-chevron {
     font-size: 1.35rem;
     line-height: 1;
-    opacity: 0.55;
+
   }
 
-  /* ---- legend ---- */
-  .legend {
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--space-3);
-    margin: 0 0 var(--space-3) 2px;
-    padding: 0;
-    list-style: none;
-    font-size: 0.74rem;
-    color: var(--label-2);
-  }
-
-  .legend li {
-    display: flex;
-    align-items: center;
-    gap: 5px;
-  }
-
-  .legend-dot {
-    width: 8px;
-    height: 8px;
-    border-radius: 50%;
-    display: inline-block;
-  }
-  .legend-dot.green {
-    background: var(--green);
-  }
-  .legend-dot.yellow {
-    background: var(--amber);
-  }
-  .legend-dot.red {
-    background: var(--red);
-  }
 
 </style>

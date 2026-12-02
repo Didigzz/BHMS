@@ -1,4 +1,4 @@
-import { daysUntilDue, getPaymentStatus } from "./payment-status";
+import { daysSinceDue, getPaymentStatus } from "./payment-status";
 
 /**
  * Tenant payment-status filter buckets (tenant-payment-filter-spec.md).
@@ -60,10 +60,9 @@ export function bucketOf(tenant: FilterableTenant, today: Date = new Date()): Te
   if (status === "yellow") return "due-soon";
   if (tenant.last_paid_date) return "paid";
 
-  // Only green, never-paid tenants reach here, so their stored due date is
-  // still ahead and `daysUntilDue` returns a positive day count (the legacy
-  // day-of-month branch and the stored date agree in that state).
-  const days = daysUntilDue(tenant.due_date, today, tenant.last_paid_date);
+  // A first due date can be several months away. Use the stored calendar
+  // date, not the next monthly occurrence of the same day number.
+  const days = -daysSinceDue(tenant.due_date, today);
   return days > 0 && days <= DUE_SOON_WINDOW_DAYS ? "due-soon" : null;
 }
 

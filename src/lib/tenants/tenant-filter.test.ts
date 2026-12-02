@@ -48,6 +48,7 @@ describe("bucketOf — never-paid tenants and the 14-day window", () => {
 
   it("keeps never-paid tenants due further out out of every bucket ('Current' = All only)", () => {
     expect(bucketOf(tenant("2026-10-05"), TODAY)).toBe(null); // 21 days
+    expect(bucketOf(tenant("2026-12-15"), TODAY)).toBe(null); // same day number as tomorrow, months away
   });
 });
 

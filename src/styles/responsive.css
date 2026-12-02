@@ -87,15 +87,15 @@ body:has(.sheet-backdrop) .dock {
   }
   .btn,
   .btn:active,
-  .segmented button,
-  .segmented button:active,
+  .segmented :is(button, a),
+  .segmented :is(button, a):active,
   .chips button,
   .chips button:active,
   .modal,
   .modal > * {
     transition: none;
   }
-  .segmented button:active,
+  .segmented :is(button, a):active,
   .chips button:active,
   .modal > * {
     transform: none;
@@ -122,7 +122,7 @@ body:has(.sheet-backdrop) .dock {
    without aiming. */
 @media (pointer: coarse) {
   .btn,
-  .segmented button,
+  .segmented :is(button, a),
   .chips button {
     min-height: 44px;
   }

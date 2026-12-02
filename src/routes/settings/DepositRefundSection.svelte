@@ -43,8 +43,8 @@
   </p>
 
   <label class="switch-row">
-    <input type="checkbox" bind:checked={allowRefund} />
     <span>Allow deposit refund at move-out</span>
+    <input type="checkbox" bind:checked={allowRefund} />
   </label>
   <p class="muted">
     When <strong>off</strong>, no refund prompt appears — the held deposit is meant to be applied to
@@ -72,6 +72,7 @@
   .switch-row {
     display: flex;
     align-items: center;
+    justify-content: space-between;
     gap: 8px;
     font-weight: 600;
     font-size: 0.92rem;
@@ -107,7 +108,7 @@
   }
 
   .switch-row input:checked {
-    background: var(--green);
+    background: var(--accent);
   }
   .switch-row input:checked::after {
     transform: translateX(20px);

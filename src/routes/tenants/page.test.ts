@@ -91,18 +91,28 @@ describe("tenants page — list", () => {
     expect(screen.getByText("Jose")).toBeTruthy();
     expect(screen.getByText("Ana")).toBeTruthy();
     expect(screen.queryByText("Old Boarder")).toBeNull();
-    // Header count is the active total, not the loaded row count.
-    expect(screen.getByText("3 tenants in total")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Active 3", pressed: true })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Archived 1", pressed: false })).toBeTruthy();
   });
 
   it("switches to the Archived tab", async () => {
     render(Page);
     await screen.findByText("Maria");
 
-    await fireEvent.click(screen.getByRole("button", { name: "Archived" }));
+    await fireEvent.click(screen.getByRole("button", { name: "Archived 1" }));
+    expect(screen.queryByRole("button", { name: "Record payment" })).toBeNull();
 
     expect(await screen.findByText("Old Boarder")).toBeTruthy();
     expect(screen.queryByText("Maria")).toBeNull();
+  });
+
+  it("opens the payment form for the selected tenant directly from their card", async () => {
+    render(Page);
+    await screen.findByText("Jose");
+    await fireEvent.input(screen.getByLabelText("Search tenants"), { target: { value: "jose" } });
+    await fireEvent.click(screen.getByRole("button", { name: "Record payment" }));
+    expect(await screen.findByRole("dialog", { name: "Record payment" })).toBeTruthy();
+    expect(screen.getByText("Jose · Room A")).toBeTruthy();
   });
 
   it("searches by name and shows a no-match message", async () => {
@@ -119,6 +129,14 @@ describe("tenants page — list", () => {
     expect(await screen.findByText("No tenants match “zzz”.")).toBeTruthy();
   });
 
+  it("names the filtered room when it has no active tenants", async () => {
+    h.url = new URL("http://localhost/tenants?room=2");
+    h.rooms.push({ ...h.rooms[0], id: 2, room_number: "Room B" });
+    render(Page);
+    expect(await screen.findByText("No matching tenants in Room B.")).toBeTruthy();
+    expect(screen.queryByText(/Room Room B/)).toBeNull();
+  });
+
   it("shows the empty state when there are no tenants at all", async () => {
     h.tenants = [];
     render(Page);
@@ -132,6 +150,14 @@ describe("tenants page — list", () => {
 // ---------------------------------------------------------------------------
 
 describe("tenants page — status filter", () => {
+  it("can clear a status deep link even when there are no active tenants", async () => {
+    h.tenants = [ARCHIVED];
+    h.url = new URL("http://localhost/tenants?status=paid&room=1");
+    render(Page);
+    await fireEvent.click(await screen.findByRole("button", { name: "Paid", pressed: true }));
+    expect(h.goto).toHaveBeenCalledWith("/tenants?room=1", { keepFocus: true, noScroll: true });
+  });
+
   it("pushes ?status= when a chip is tapped", async () => {
     render(Page);
     await screen.findByText("Maria");

@@ -102,8 +102,8 @@
   {/if}
 
   <label class="switch-row">
-    <input type="checkbox" bind:checked={remindersEnabled} />
     <span>Payment reminders</span>
+    <input type="checkbox" bind:checked={remindersEnabled} />
   </label>
 
   <label class="field-label">
@@ -159,6 +159,7 @@
   .switch-row {
     display: flex;
     align-items: center;
+    justify-content: space-between;
     gap: 8px;
     font-weight: 600;
     font-size: 0.92rem;

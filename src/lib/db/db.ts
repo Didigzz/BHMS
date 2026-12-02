@@ -65,7 +65,11 @@ export function getDb(): Promise<Database> {
         invoke("mark_database_initialised").catch(() => {});
       }
       return database;
-    })();
+    })().catch((err) => {
+      // Only a working connection should be cached. Retry the safety checks too.
+      dbPromise = null;
+      throw err;
+    });
   }
   return dbPromise;
 }
@@ -86,12 +90,13 @@ export async function reconnectDb(): Promise<Database> {
  * Call `getDb()` afterwards to start a fresh connection.
  */
 export async function closeDb(): Promise<void> {
-  if (dbPromise) {
+  const closing = dbPromise;
+  if (closing) {
     try {
-      await (await dbPromise).close();
+      await (await closing).close();
     } catch {
       // Connection may already be gone — ignore and reopen below.
     }
-    dbPromise = null;
+    if (dbPromise === closing) dbPromise = null;
   }
 }

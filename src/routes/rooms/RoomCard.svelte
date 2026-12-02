@@ -92,7 +92,7 @@
              it can never leak into opening the detail sheet. -->
         <button
           type="button"
-          class="btn btn-small btn-reserve"
+          class="btn btn-small"
           onclick={(e) => {
             e.stopPropagation();
             onReserve(room);
@@ -101,7 +101,7 @@
           Reserve
         </button>
       {/if}
-      <span class="view-hint" class:push-right={canReserve}>View details ›</span>
+      <span class="view-hint">View details ›</span>
     </div>
   </div>
 </li>
@@ -182,20 +182,14 @@
     justify-content: center;
   }
 
-  .btn-reserve {
-    background: var(--accent);
-    border-color: transparent;
-    color: var(--accent-contrast);
-  }
   .view-hint {
+    margin-inline-start: auto;
     color: var(--label-3);
     font-size: 0.78rem;
     font-weight: 600;
     transition: color 0.15s ease;
   }
-  .view-hint.push-right {
-    margin-left: auto;
-  }
+
   .room-main:active .view-hint {
     color: var(--accent);
   }
@@ -205,11 +199,7 @@
     .room-main:hover {
       background: var(--fill);
     }
-    .btn-reserve:hover {
-      background: var(--accent-press);
-      border-color: transparent;
-      color: var(--accent-contrast);
-    }
+
     .room-main:hover .view-hint {
       color: var(--accent);
     }

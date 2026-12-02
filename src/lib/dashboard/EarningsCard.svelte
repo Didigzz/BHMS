@@ -30,7 +30,7 @@
 <div class="card earnings-card">
   <div class="earnings-head">
     <div class="earnings-title-block">
-      <p class="eyebrow">This month</p>
+      <p class="hero-label">Monthly earnings</p>
       <h2 class="earnings-title">{formatMonthKey(month)}</h2>
     </div>
     <div class="month-picker" role="group" aria-label="Select month">
@@ -55,7 +55,7 @@
 
   <p class="hero-label">Collected</p>
   <p class="hero-amount">{phpPeso(summary.collected)}</p>
-  <p class="hero-sub">of {phpPeso(summary.expected)} expected</p>
+
 
   <div
     class="progress"
@@ -86,7 +86,7 @@
 
   <button type="button" class="btn btn-quiet breakdown" onclick={() => (breakdownOpen = true)}>
     View breakdown
-    <span class="arrow" aria-hidden="true">→</span>
+
   </button>
 </div>
 
@@ -96,15 +96,15 @@
 
 <style>
   .earnings-card {
-    padding-bottom: 12px;
+    padding: var(--space-4);
   }
 
   .earnings-head {
     display: flex;
-    align-items: flex-start;
+    align-items: center;
     justify-content: space-between;
-    gap: 12px;
-    margin-bottom: 18px;
+    gap: var(--space-3);
+    margin-bottom: var(--space-4);
   }
 
   .earnings-title-block {
@@ -112,18 +112,18 @@
   }
 
   .earnings-title {
-    margin: 0;
+    margin: var(--space-1) 0 0;
     font-size: 1.15rem;
     font-weight: 700;
     letter-spacing: -0.025em;
     line-height: 1.2;
-    white-space: nowrap;
+
   }
 
   .month-picker {
     display: flex;
     align-items: center;
-    gap: 4px;
+    gap: var(--space-1);
     flex-shrink: 0;
   }
 
@@ -144,11 +144,11 @@
     font-weight: 700;
     letter-spacing: 0.12em;
     text-transform: uppercase;
-    color: var(--label-3);
+    color: var(--label-2);
   }
 
   .hero-amount {
-    margin: 2px 0 0;
+    margin: var(--space-1) 0 0;
     font-size: 2.2rem;
     font-weight: 700;
     line-height: 1.05;
@@ -157,15 +157,10 @@
     color: var(--label);
   }
 
-  .hero-sub {
-    margin: 3px 0 0;
-    font-size: 0.9rem;
-    color: var(--label-2);
-  }
 
   .progress {
     height: 6px;
-    margin: 16px 0 18px;
+    margin: var(--space-2) 0 var(--space-4);
     border-radius: var(--radius-pill);
     background: var(--fill);
     overflow: hidden;
@@ -185,10 +180,10 @@
 
   .metrics {
     display: grid;
-    grid-template-columns: repeat(3, 1fr);
-    gap: 12px;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: var(--space-3);
     margin: 0;
-    padding-top: 14px;
+    padding-top: var(--space-3);
     border-top: 1px solid var(--separator);
   }
 
@@ -201,11 +196,11 @@
     font-weight: 700;
     letter-spacing: 0.09em;
     text-transform: uppercase;
-    color: var(--label-3);
+    color: var(--label-2);
   }
 
   .metrics dd {
-    margin: 4px 0 0;
+    margin: var(--space-1) 0 0;
     font-size: 1rem;
     font-weight: 700;
     font-variant-numeric: tabular-nums;
@@ -219,37 +214,20 @@
   }
 
   .metrics dd span {
-    color: var(--label-3);
+    color: var(--label-2);
     font-weight: 600;
   }
 
   .earnings-note {
-    margin: 14px 0 0;
-    padding: 9px 12px;
-    border-radius: var(--radius-control);
-    background: var(--accent-soft);
-    color: var(--accent-deep);
+    margin: var(--space-3) 0 0;
+    color: var(--label-2);
     font-size: 0.82rem;
     font-weight: 600;
   }
 
   .breakdown {
     width: 100%;
-    margin-top: 14px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: 6px;
-  }
-
-  .arrow {
-    transition: transform 0.18s cubic-bezier(0.23, 1, 0.32, 1);
-  }
-
-  @media (hover: hover) {
-    .breakdown:hover .arrow {
-      transform: translateX(3px);
-    }
+    margin-top: var(--space-3);
   }
 
   @media (max-width: 360px) {
@@ -259,8 +237,7 @@
   }
 
   @media (prefers-reduced-motion: reduce) {
-    .progress-fill,
-    .arrow {
+    .progress-fill {
       transition: none;
     }
   }
