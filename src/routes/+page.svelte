@@ -1,24 +1,30 @@
 <script lang="ts">
   import { onMount } from "svelte";
-  import { daysUntilDue, getPaymentStatus } from "$lib/payment-status";
-  import { getDb } from "$lib/db";
-  import { ROOM_STATUS_SQL, type RoomStatus } from "$lib/room-status";
-  import type { BoarderSheetRoom } from "$lib/rooms";
-  import StatCards from "./StatCards.svelte";
-  import DashboardRoomCard from "./DashboardRoomCard.svelte";
-  import RoomDetailSheet from "$lib/components/RoomDetailSheet.svelte";
-  import EarningsCard from "./EarningsCard.svelte";
-  import { currentMonthKey, type EarningsPayment, type EarningsTenant } from "$lib/earnings";
-  import type { DashboardRoom, TenantChip } from "./types";
-  import Icon from "$lib/components/Icon.svelte";
-  import CircleAlert from "@lucide/svelte/icons/circle-alert";
-  import Clock from "@lucide/svelte/icons/clock";
+  import { daysUntilDue, getPaymentStatus } from "$lib/tenants/payment-status";
+  import { getDb } from "$lib/db/db";
+  import { ROOM_STATUS_SQL, type RoomStatus } from "$lib/rooms/room-status";
+  import type { BoarderSheetRoom } from "$lib/rooms/rooms";
+  import StatCards from "../lib/dashboard/StatCards.svelte";
+  import DashboardRoomCard from "../lib/dashboard/DashboardRoomCard.svelte";
+  import RoomDetailSheet from "$lib/rooms/room-sheet/RoomDetailSheet.svelte";
+  import EarningsCard from "../lib/dashboard/EarningsCard.svelte";
+  import { currentMonthKey, type EarningsPayment, type EarningsTenant } from "$lib/reports/earnings";
+  import type { DashboardRoom, TenantChip } from "../lib/dashboard/types";
 
-  let rooms: DashboardRoom[] = $state([]);
+  import BrandLogo from "$lib/ui/BrandLogo.svelte";
+  import SkeletonList from "$lib/ui/SkeletonList.svelte";
+  import { bucketOf } from "$lib/tenants/tenant-filter";
+
+
+  let snapshot = $state.raw<{
+    rooms: DashboardRoom[];
+    earningsTenants: EarningsTenant[];
+    earningsPayments: EarningsPayment[];
+  } | null>(null);
+  const rooms = $derived(snapshot?.rooms ?? []);
+  let latestLoad = 0;
   let loading = $state(true);
-  let error: string | null = $state(null);
-  let earningsTenants: EarningsTenant[] = $state([]);
-  let earningsPayments: EarningsPayment[] = $state([]);
+  let loadError: string | null = $state(null);
   let earningsMonth = $state(currentMonthKey());
 
   // Boarder detail sheet — which room's boarders are on display (read-only).
@@ -37,14 +43,11 @@
     };
   }
 
-  /**
-   * Load everything the dashboard shows. `silent` re-reads in the background —
-   * no loading flip, no cards unmounting, no scroll jump — which is how a
-   * payment recorded in the room sheet reaches the chips without a tab switch
-   * (dashboard-mobile-polish-spec §3).
-   */
-  async function loadDashboard(silent = false) {
-    if (!silent) loading = true;
+  // A room-sheet mutation or retry refreshes rooms and earnings together.
+  // Keep the cards (and any open sheet or receipt) mounted until it finishes.
+  async function loadDashboard() {
+    const request = ++latestLoad;
+    loading = true;
     try {
       const db = await getDb();
       const roomRows = await db.select<
@@ -67,12 +70,12 @@
       >("SELECT room_id, name, hold_type, bed_count FROM reservations WHERE status = 'active'");
       // Monthly earnings data: every tenant (incl. archived, for mid-month
       // move-outs) with their rate, plus all payment coverage.
-      earningsTenants = await db.select<EarningsTenant[]>(
+      const earningsTenants = await db.select<EarningsTenant[]>(
         `SELECT t.id, t.name, r.room_number, t.move_in_date, t.moved_out_date,
                 COALESCE(t.monthly_rate, r.monthly_rate) AS rate
          FROM tenants t JOIN rooms r ON r.id = t.room_id`
       );
-      earningsPayments = await db.select<EarningsPayment[]>(
+      const earningsPayments = await db.select<EarningsPayment[]>(
         "SELECT tenant_id, amount, covers_month, due_date FROM payments"
       );
 
@@ -101,7 +104,7 @@
         byReservation.set(r.room_id, entry);
       }
 
-      rooms = roomRows.map((r) => {
+      const rooms = roomRows.map((r) => {
         const tenants = byRoom.get(r.id) ?? [];
         const holds = byReservation.get(r.id);
         return {
@@ -111,175 +114,196 @@
           tenants,
         };
       });
+      if (request !== latestLoad) return;
+      snapshot = { rooms, earningsTenants, earningsPayments };
+      loadError = null;
     } catch (e) {
-      error = `Failed to load dashboard: ${String(e)}`;
+      if (request === latestLoad) loadError = `Failed to load dashboard: ${String(e)}`;
     } finally {
-      if (!silent) loading = false;
+      if (request === latestLoad) loading = false;
     }
   }
 
   onMount(loadDashboard);
 
-  /**
-   * Refresh the whole page in place after any successful mutation in the room
-   * sheet (payment, edit, apply, bed count, move-out, deposit refund). Silent
-   * by design: the sheet and its receipt stay open and nothing unmounts. A
-   * failed read keeps the last good data on screen.
-   *
-   * One path for rooms *and* earnings is deliberate — a callback that refreshed
-   * only half the page is what left an overdue chip red after payment
-   * (dashboard-mobile-polish-spec §3).
-   */
-  function refreshDashboard() {
-    void loadDashboard(true);
-  }
 
   // Stat cards count people (chips), not beds — a multi-bed tenant is still
   // one tenant.
   const totalTenants = $derived(rooms.reduce((acc, r) => acc + r.tenants.length, 0));
   const occupiedRooms = $derived(rooms.filter((r) => r.tenants.length > 0).length);
-  const overdueCount = $derived(
-    rooms.reduce((acc, r) => acc + r.tenants.filter((t) => t.status === "red").length, 0)
+  // Counts use the same buckets as the tenants page filters they link to.
+  const dueCount = $derived(
+    rooms.reduce(
+      (acc, r) =>
+        acc +
+        r.tenants.filter(
+          (t) => bucketOf({ due_date: t.dueDate, last_paid_date: t.lastPaidDate }) === "due"
+        ).length,
+      0
+    )
   );
   const dueSoonCount = $derived(
-    rooms.reduce((acc, r) => acc + r.tenants.filter((t) => t.status !== "red" && t.daysUntil <= 7).length, 0)
+    rooms.reduce(
+      (acc, r) =>
+        acc +
+        r.tenants.filter(
+          (t) => bucketOf({ due_date: t.dueDate, last_paid_date: t.lastPaidDate }) === "due-soon"
+        ).length,
+      0
+    )
   );
 </script>
 
 <main>
-  <header class="page-header">
+  <header class="page-header dashboard-head">
+    <div class="brand-row"><BrandLogo size={30} /></div>
+
     <h1>Dashboard</h1>
-    <p class="subtitle">At-a-glance overview of the boarding house</p>
+
   </header>
 
-  {#if error}
-    <div class="alert">{error}</div>
+  {#if loadError}
+    <div class="alert" role="alert">
+      {loadError}
+      {#if snapshot}Showing the last loaded dashboard.{/if}
+      <button type="button" class="btn btn-small" onclick={loadDashboard} disabled={loading}>
+        {loading ? "Retrying…" : "Retry"}
+      </button>
+    </div>
   {/if}
 
-  {#if !loading}
-    <EarningsCard tenants={earningsTenants} payments={earningsPayments} bind:month={earningsMonth} />
-  {/if}
+  {#if !snapshot && loading}
+    <SkeletonList count={3} lines={3} hero />
+  {:else if snapshot}
+    <EarningsCard tenants={snapshot.earningsTenants} payments={snapshot.earningsPayments} bind:month={earningsMonth} />
 
-  {#if !loading && rooms.length > 0}
-    <StatCards roomCount={rooms.length} tenantCount={totalTenants} occupiedCount={occupiedRooms} />
+    {#if rooms.length > 0}
+      <StatCards roomCount={rooms.length} tenantCount={totalTenants} occupiedCount={occupiedRooms} />
 
-    {#if overdueCount + dueSoonCount > 0}
-      <div class="summary-strip" aria-label="Payment summary">
-        {#if overdueCount > 0}
-          <span class="summary-item summary-overdue"><Icon icon={CircleAlert} size={16} /> {overdueCount} overdue</span>
-        {/if}
-        {#if dueSoonCount > 0}
-          <span class="summary-item summary-soon"><Icon icon={Clock} size={16} /> {dueSoonCount} due this week</span>
-        {/if}
+      {#if dueCount + dueSoonCount > 0}
+        <section class="attention" aria-labelledby="attention-title">
+          <h2 class="eyebrow" id="attention-title">Needs attention</h2>
+          <div class="attention-grid">
+            {#if dueCount > 0}
+              <a class="attention-item overdue" href="/tenants?status=due">
+
+                <span class="attention-body">
+                  <strong>{dueCount} due today or overdue</strong>
+                  <span>Review unpaid rent</span>
+                </span>
+                <span class="attention-chevron" aria-hidden="true">›</span>
+              </a>
+            {/if}
+            {#if dueSoonCount > 0}
+              <a class="attention-item soon" href="/tenants?status=due-soon">
+
+                <span class="attention-body">
+                  <strong>{dueSoonCount} due soon</strong>
+                  <span>Review upcoming rent</span>
+                </span>
+                <span class="attention-chevron" aria-hidden="true">›</span>
+              </a>
+            {/if}
+          </div>
+        </section>
+      {/if}
+
+      <div class="section-head">
+        <h2>Rooms</h2>
+        <span class="count">{rooms.length} total</span>
+      </div>
+
+
+      <ul class="list-stack">
+        {#each rooms as room (room.id)}
+          <DashboardRoomCard room={room} onView={openDetail} />
+        {/each}
+      </ul>
+    {:else}
+      <div class="card empty">
+        <p class="muted">
+          No rooms yet. Add your first room from the Rooms tab and your tenants will appear here.
+        </p>
       </div>
     {/if}
-
-    <ul class="legend" aria-label="Payment status legend">
-      <li><span class="legend-dot green"></span> Paid / Current</li>
-      <li><span class="legend-dot yellow"></span> Due soon</li>
-      <li><span class="legend-dot red"></span> Overdue</li>
-    </ul>
-  {/if}
-
-  {#if loading}
-    <p class="muted">Loading dashboard…</p>
-  {:else if rooms.length === 0}
-    <div class="card empty">
-      <p class="muted">No rooms yet. Add your first room from the Rooms tab.</p>
-    </div>
-  {:else}
-    <ul class="room-list">
-      {#each rooms as room (room.id)}
-        <DashboardRoomCard room={room} onView={openDetail} />
-      {/each}
-    </ul>
   {/if}
 
   {#if detailRoom}
     <!-- `detailRoom` is a snapshot and stays the same object across refreshes:
          rebuilding it would remount the sheet and close an open receipt. -->
-    <RoomDetailSheet room={detailRoom} onClose={() => (detailRoom = null)} onDataChanged={refreshDashboard} />
+    <RoomDetailSheet room={detailRoom} onClose={() => (detailRoom = null)} onDataChanged={loadDashboard} />
   {/if}
 </main>
 
 <style>
-  /* The dashboard's cards sit in the gap-based .room-list, so they don't
-     carry the global .card bottom margin. */
-  .card {
-    margin-bottom: 0;
+  /* The app introduces itself here, then names the screen. */
+  .brand-row {
+    margin-bottom: var(--space-3);
   }
 
-  .page-header {
-    margin-bottom: 20px;
+
+  .attention {
+    margin-bottom: var(--space-4);
   }
 
-  .room-list {
-    list-style: none;
-    margin: 0;
-    padding: 0;
+  .attention-grid {
+    display: grid;
+    gap: var(--space-2);
+  }
+
+  .attention-item {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+    padding: var(--space-3) var(--space-4);
+    background: var(--card);
+    color: var(--label-2);
+    border: 1px solid var(--separator);
+    border-radius: var(--radius-card);
+    text-decoration: none;
+    -webkit-tap-highlight-color: transparent;
+    transition:
+      transform 0.12s cubic-bezier(0.23, 1, 0.32, 1),
+      opacity 0.12s ease;
+  }
+
+  .attention-item:active {
+    transform: scale(0.99);
+    opacity: 0.85;
+  }
+
+  .overdue strong {
+    color: var(--red-deep);
+  }
+
+  .soon strong {
+    color: var(--amber-deep);
+  }
+
+  .attention-body {
     display: flex;
     flex-direction: column;
-    gap: 12px;
+    gap: 1px;
+    flex: 1;
+    min-width: 0;
   }
 
-  /* ---- summary strip ---- */
-  .summary-strip {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px;
-    margin-bottom: 14px;
-  }
-
-  .summary-item {
-    display: inline-flex;
-    align-items: center;
-    gap: 5px;
-    border-radius: 999px;
-    padding: 4px 12px;
-    font-size: 0.8rem;
+  .attention-body strong {
+    font-size: 0.92rem;
     font-weight: 700;
   }
-  .summary-overdue {
-    color: var(--red-deep);
-    background: var(--red-soft);
-  }
-  .summary-soon {
-    color: var(--amber-deep);
-    background: var(--amber-soft);
-  }
 
-  /* ---- legend ---- */
-  .legend {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 12px;
-    margin: 0 0 20px 2px;
-    padding: 0;
-    list-style: none;
+  .attention-body span {
     font-size: 0.78rem;
-    color: var(--label-2);
+    font-weight: 600;
+
   }
 
-  .legend li {
-    display: flex;
-    align-items: center;
-    gap: 5px;
+  .attention-chevron {
+    font-size: 1.35rem;
+    line-height: 1;
+
   }
 
-  .legend-dot {
-    width: 10px;
-    height: 10px;
-    border-radius: 50%;
-    display: inline-block;
-  }
-  .legend-dot.green {
-    background: var(--green);
-  }
-  .legend-dot.yellow {
-    background: var(--amber);
-  }
-  .legend-dot.red {
-    background: var(--red);
-  }
 
 </style>

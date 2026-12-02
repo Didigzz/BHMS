@@ -80,10 +80,9 @@ identifier, which is why the app's Kotlin sources live in
 existing phone **upgrades in place** rather than becoming a second app with an
 empty database.
 
-> `src-tauri/gen/android` is gitignored. `tauri android init` regenerates it from
-the identifier, which would drop both that pin and the four Kotlin plugins
-(`GallerySaver`, `PDFSaver`, `BackupSaver`, `BackupSharer`) — re-apply them after
-any regeneration.
+`src-tauri/gen/android` is generated. Keep Android customizations in
+`src-tauri/android-overlay`. The Android dev/build hook runs `node scripts/prepare-android.mjs`
+to restore the pinned package ID, native plugins, and updater after `tauri android init`.
 
 Full details, including what is and is not verified, are in
 **[docs/apple-build.md](docs/apple-build.md)**.
@@ -114,12 +113,29 @@ npm run tauri android build -- --debug --target aarch64
 adb install -r src-tauri/gen/android/app/build/outputs/apk/universal/debug/app-universal-debug.apk
 ```
 
-**Release build (all 4 ABIs) + install:**
+### Android releases and automatic updates
+
+Push a stable version tag on the commit to release, for example `git tag v0.1.1` followed by
+`git push origin v0.1.1`. GitHub Actions builds a universal APK using the version from the tag
+and publishes `RentEase-0.1.1-unsigned.apk`. The workflow requires no signing secrets.
+[RentEase releases](https://github.com/Didigzz/BHMS/releases)
+
+Android requires a signature to install an APK. To enable updates for that release, download
+the unsigned asset, sign it using the **same keystore as the installed app**, and attach the
+signed copy to the same release. With Android SDK Build Tools on your PATH, run
 
 ```bash
-npm run tauri android build        # output: .../apk/universal/release/app-universal-release-unsigned.apk
-adb install -r src-tauri/gen/android/app/build/outputs/apk/universal/release/app-universal-release-unsigned.apk
+apksigner sign --ks /path/to/rentease.jks --out RentEase-0.1.1.apk RentEase-0.1.1-unsigned.apk
+apksigner verify --verbose RentEase-0.1.1.apk
+gh release upload v0.1.1 RentEase-0.1.1.apk --repo Didigzz/BHMS
 ```
+
+Install the first updater-enabled signed APK manually (`adb install -r RentEase-0.1.1.apk`
+also works). On launch, RentEase checks the 30 most recent releases for the newest stable
+`RentEase-X.Y.Z.apk`. It skips unsigned-only releases and can retry when the app returns
+to the foreground after 15 minutes. Android asks
+the user to approve installation and may ask them to allow installs from RentEase.
+An in-place update preserves the local database.
 
 Notes:
 
@@ -155,30 +171,54 @@ npm run smoke:backup   # .digal round-trip: export → validate → rebuild → 
 node scripts/repair-migrations.mjs [db]  # re-sync _sqlx_migrations checksums with the current
                                     # migration files (fixes "migration N was previously applied
                                     # but has been modified" in place, keeps all data)
-node scripts/analyze-screenshot.mjs phone-verification/*.png   # pixel-profile device screenshots
+node scripts/analyze-screenshot.mjs <screenshot.png>  # pixel-profile a device screenshot
                                     # (locates content bands/tab bar, flags red error UI)
+npm run theme-wave     # regenerate the @keyframes theme-wipe-in block in src/app.css
 ```
 
 ## Project layout
 
 ```
 ├── src/                      # SvelteKit frontend (SPA, ssr = false)
-│   ├── lib/                  # db, backup, backup-format (.digal envelope/validation),
-│   │   │                     # settings, reminders, rooms, room-status, payment-status, amenity-billing,
-│   │   │                     # amenity-actions, format, motion (+ *.test.ts vitest suites)
-│   │   ├── browser/          # plugin mocks so the app also runs in a plain browser dev server
-│   │   └── components/       # shared ConfirmModal
+│   ├── app.css               # design-system entry: @imports the layers in src/styles/
+│   ├── styles/               # tokens, base, components, responsive (design system)
+│   ├── lib/
+│   │   ├── db/               # db.ts, db-health.ts, settings.ts
+│   │   ├── backup/           # backup.ts, backup-format.ts (public barrel) + format modules
+│   │   ├── tenants/          # actions/forms/filters, held balance, payment status, types,
+│   │   │                     # shared payment/move-out/receipt modals
+│   │   ├── rooms/            # rooms.ts, room-status.ts, bed-boxes.ts, room-sheet/
+│   │   ├── amenities/        # amenity-actions.ts (barrel), validation.ts, preview-fallback.ts
+│   │   ├── reports/          # sales-report.ts, earnings.ts, pdf-export.ts
+│   │   ├── reservations/     # reservations.ts, reminders.ts, types.ts
+│   │   ├── dashboard/        # dashboard cards/modal + view types
+│   │   ├── ui/               # dock, recovery screen, titlebar strip, toast, theme, format, icons
+│   │   └── browser/          # plugin mocks so the app also runs in a plain browser dev server
 │   └── routes/               # / (dashboard), rooms, tenants, reservations, amenities/billing, settings
 ├── src-tauri/                # Rust backend + Tauri shell
 │   ├── capabilities/         # permission grants (default.json)
 │   ├── gen/android/          # generated Android project (regenerate via tauri android init)
 │   ├── migrations/           # *.sql — single source of truth for the 75 migrations
 │   ├── src/                  # lib.rs (mod decls + run()), migrations.rs (include_str! ledger),
-│   │                         # migrations_repair.rs, media.rs, backup.rs, amenity.rs, db.rs
+│   │                         # migrations_repair.rs, media.rs, amenity.rs, db.rs,
+│   │                         # backup/ (mod, envelope, snapshot, install, safety, tests)
 │   └── tauri.conf.json       # identifier, build config, window settings
-├── scripts/                  # smoke-sql.mjs, smoke-backup.mjs, analyze-screenshot.mjs
-├── package.json              # npm scripts: dev, build, check, test, tauri
+├── scripts/                  # smoke-sql.mjs, smoke-backup.mjs, analyze-screenshot.mjs,
+│                             # gen-theme-wave.mjs, app-icons.mjs, repair-migrations.mjs
+├── docs/
+│   ├── apple-build.md        # iOS/macOS build notes
+│   ├── audits/               # structural audit reports
+│   ├── design/               # design mockups (billing, pill nav)
+│   └── specs/                # historical feature specifications
+├── .agents/skills/           # agent skill tooling (tracked on purpose; not app code)
+├── package.json              # npm scripts: dev, build, check, test, tauri, smoke:*, icons, theme-wave
 └── vite.config.js            # fixed port 1420, TAURI_DEV_HOST support
+```
+
+`src-tauri/migrations/` intentionally exceeds the usual files-per-folder guidance: it is an
+append-only chain of one-statement `.sql` files whose filename order **is** the version
+contract. Do not regroup it into subfolders — `migrations.rs` embeds each file with
+`include_str!` and `scripts/smoke-sql.mjs` drift-checks the two against each other.
 ```
 
 ## Backup & restore

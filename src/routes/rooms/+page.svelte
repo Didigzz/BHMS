@@ -1,18 +1,21 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import { goto } from "$app/navigation";
-  import { getDb } from "$lib/db";
-  import { ROOM_STATUS_SQL } from "$lib/room-status";
-  import { getPaymentStatus } from "$lib/payment-status";
-  import { pushToast } from "$lib/toast.svelte";
-  import { insertReservation } from "$lib/reservations";
+  import { getDb } from "$lib/db/db";
+  import { ROOM_STATUS_SQL } from "$lib/rooms/room-status";
+  import { getPaymentStatus } from "$lib/tenants/payment-status";
+  import { pushToast } from "$lib/ui/toast.svelte";
+  import { insertReservation } from "$lib/reservations/reservations";
   import RoomFormModal from "./RoomFormModal.svelte";
   import RoomCard from "./RoomCard.svelte";
-  import RoomDetailSheet from "$lib/components/RoomDetailSheet.svelte";
-  import ConfirmModal from "$lib/components/ConfirmModal.svelte";
+  import RoomDetailSheet from "$lib/rooms/room-sheet/RoomDetailSheet.svelte";
+  import ConfirmModal from "$lib/ui/ConfirmModal.svelte";
+  import SkeletonList from "$lib/ui/SkeletonList.svelte";
+  import Icon from "$lib/ui/Icon.svelte";
+  import Plus from "@lucide/svelte/icons/plus";
   import ReservationFormModal from "../reservations/ReservationFormModal.svelte";
-  import type { ReservationFormState } from "../reservations/types";
-  import type { Room, RoomFilter, RoomFormState, RoomTenant, RoomTenantChip } from "./types";
+  import type { ReservationFormState } from "../../lib/reservations/types";
+  import type { Room, RoomFilter, RoomFormState, RoomTenant, RoomTenantChip } from "../../lib/rooms/types";
 
   const FILTERS: { key: RoomFilter; label: string }[] = [
     { key: "all", label: "All" },
@@ -226,9 +229,10 @@
 </script>
 
 <main>
-  <header class="page-header">
+  <header class="page-header with-action">
     <div>
-      <h1>Room Management</h1>
+      <p class="eyebrow">Property</p>
+      <h1>Rooms</h1>
       <p class="subtitle">
         {#if statusFilter === "all"}
           {rooms.length} room{rooms.length === 1 ? "" : "s"} in total
@@ -237,7 +241,15 @@
         {/if}
       </p>
     </div>
-    <button class="btn btn-primary" onclick={openAdd} disabled={formOpen}>+ Add Room</button>
+    <button
+      class="btn btn-primary btn-icon"
+      onclick={openAdd}
+      disabled={formOpen}
+      aria-label="Add room"
+      title="Add room"
+    >
+      <Icon icon={Plus} size={24} />
+    </button>
   </header>
 
   {#if error}
@@ -274,7 +286,7 @@
   {/if}
 
   {#if detailRoom}
-    <RoomDetailSheet room={detailRoom} onClose={() => (detailRoom = null)} />
+    <RoomDetailSheet room={detailRoom} onClose={() => (detailRoom = null)} onDataChanged={loadRooms} />
   {/if}
 
   {#if !loading}
@@ -286,7 +298,7 @@
   {/if}
 
   {#if loading}
-    <p class="muted">Loading rooms…</p>
+    <SkeletonList count={4} />
   {:else if rooms.length === 0}
     <div class="card empty">
       <p class="muted">No rooms yet.</p>
@@ -294,10 +306,10 @@
     </div>
   {:else if filteredRooms.length === 0}
     <div class="card empty">
-      <p class="muted">No rooms match this filter.</p>
+      <p class="muted">No rooms match this filter. Try All to see every room.</p>
     </div>
   {:else}
-    <ul class="room-list">
+    <ul class="list-stack">
       {#each filteredRooms as room (room.id)}
         <RoomCard
           room={room}
@@ -315,15 +327,6 @@
 </main>
 
 <style>
-  .page-header {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 12px;
-    margin-bottom: 20px;
-    padding-right: 44px;
-  }
-
   /* Rooms renders its placeholder text slightly dimmer than the global .muted —
      light mode only (explicit or device-driven), so dark mode falls through
      to the global label-2. Guarded by the :root data-theme override. */
@@ -336,12 +339,4 @@
     }
   }
 
-  .room-list {
-    list-style: none;
-    margin: 0;
-    padding: 0;
-    display: flex;
-    flex-direction: column;
-    gap: 12px;
-  }
 </style>

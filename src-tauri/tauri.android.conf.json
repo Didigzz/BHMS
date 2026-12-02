@@ -1,0 +1,6 @@
+{
+  "build": {
+    "beforeDevCommand": "node scripts/prepare-android.mjs && npm run dev",
+    "beforeBuildCommand": "node scripts/prepare-android.mjs && npm run build"
+  }
+}

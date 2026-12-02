@@ -3,6 +3,7 @@
   import BackupSection from "./BackupSection.svelte";
   import NotificationsSection from "./NotificationsSection.svelte";
   import HouseNameSection from "./HouseNameSection.svelte";
+  import BrandLogo from "$lib/ui/BrandLogo.svelte";
   import DepositRefundSection from "./DepositRefundSection.svelte";
   import ReportsSection from "./ReportsSection.svelte";
 
@@ -15,6 +16,7 @@
 <main>
   <header class="page-header">
     <div>
+      <p class="eyebrow">Preferences</p>
       <h1>Settings</h1>
       <p class="subtitle">Theme, backup, notifications &amp; app info</p>
     </div>
@@ -35,7 +37,7 @@
 
   <div class="card">
     <h2 class="section-title">About</h2>
-    <p class="about-line"><strong>RentEase</strong></p>
+    <div class="about-brand"><BrandLogo size={44} tagline /></div>
     <p class="muted">Version 0.1.0</p>
     <p class="muted">
       Data stays on this phone — export a backup to keep it safe or move it to another phone.
@@ -46,13 +48,8 @@
 </main>
 
 <style>
-  .page-header {
-    margin-bottom: 20px;
-  }
-
-  .about-line {
-    margin: 0 0 4px;
-    font-size: 0.95rem;
+  .about-brand {
+    margin: var(--space-3) 0;
   }
 
   /* Description paragraphs inside the settings cards render at this size
@@ -65,8 +62,8 @@
   .note-ok {
     background: var(--green-soft);
     color: var(--green-deep);
-    border: 1px solid rgba(11, 110, 47, 0.2);
-    border-radius: 10px;
+    border: 1px solid color-mix(in srgb, var(--green) 26%, transparent);
+    border-radius: var(--radius-control);
     padding: 10px 12px;
     margin-bottom: 16px;
   }

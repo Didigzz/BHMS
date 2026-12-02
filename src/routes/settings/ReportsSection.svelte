@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount } from "svelte";
-  import { getSetting, setSetting } from "$lib/settings";
-  import { pushToast } from "$lib/toast.svelte";
+  import { getSetting, setSetting } from "$lib/db/settings";
+  import { pushToast } from "$lib/ui/toast.svelte";
 
   let {
     onError,
@@ -78,7 +78,7 @@
     gap: 8px;
     margin-top: 12px;
     padding: 12px 14px;
-    border-radius: 10px;
+    border-radius: var(--radius-control);
     background: var(--fill);
     text-decoration: none;
     color: var(--label);
@@ -108,7 +108,7 @@
     display: flex;
     flex-direction: column;
     gap: 4px;
-    margin-top: 14px;
+    margin-top: var(--space-3);
     font-weight: 600;
     font-size: 0.85rem;
     color: var(--label-2);
@@ -122,7 +122,7 @@
   .capacity-row input {
     flex: 1;
     min-width: 0;
-    border-radius: 10px;
+    border-radius: var(--radius-control);
     border: 1px solid var(--separator);
     padding: 10px 12px;
     font-size: 1rem;
@@ -137,7 +137,7 @@
   }
 
   .capacity-hint {
-    margin: 6px 0 0;
+    margin: var(--space-2) 0 0;
     font-size: 0.8rem;
     color: var(--label-3);
   }

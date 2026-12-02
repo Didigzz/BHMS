@@ -1,30 +1,17 @@
 <script lang="ts">
-  import { getPaymentStatus, paymentLabel } from "$lib/payment-status";
-  import { roomLabel, phpPesoPrecise } from "$lib/format";
-  import type { Tenant } from "./types";
-  import Icon from "$lib/components/Icon.svelte";
-  import History from "@lucide/svelte/icons/history";
-  import Pencil from "@lucide/svelte/icons/pencil";
-  import LogOut from "@lucide/svelte/icons/log-out";
-  import HandCoins from "@lucide/svelte/icons/hand-coins";
-  import Trash2 from "@lucide/svelte/icons/trash-2";
+  import { getPaymentStatus, paymentLabel } from "$lib/tenants/payment-status";
+  import { roomLabel } from "$lib/ui/format";
+  import type { Tenant } from "$lib/tenants/types";
+  import Icon from "$lib/ui/Icon.svelte";
+  import ChevronRight from "@lucide/svelte/icons/chevron-right";
+  import Ellipsis from "@lucide/svelte/icons/ellipsis";
 
   let {
-    tenant,
-    archived = false,
-    expanded = false,
-    onPay,
-    onHistory,
-    onEdit,
-    onMoveOut,
-    onDepositRefunded,
-    onDelete,
-    onToggleMore,
-    onOpenDetails,
+    tenant, archived = false, expanded = false, onPay, onHistory, onEdit,
+    onMoveOut, onDepositRefunded, onDelete, onToggleMore, onOpenDetails,
   }: {
     tenant: Tenant;
     archived?: boolean;
-    /** Accordion state owned by the tenants page — only one card is open. */
     expanded?: boolean;
     onPay?: (t: Tenant) => void;
     onHistory: (t: Tenant) => void;
@@ -32,325 +19,110 @@
     onMoveOut?: (t: Tenant) => void;
     onDepositRefunded?: (t: Tenant) => void;
     onDelete?: (t: Tenant) => void;
-    /** Report a tap on "More options"; the page flips the open card id. */
     onToggleMore?: (t: Tenant) => void;
-    /** Open the tenant details modal (tap on the header zone). */
     onOpenDetails?: (t: Tenant) => void;
   } = $props();
 
   const status = $derived(getPaymentStatus(tenant.due_date, new Date(), tenant.last_paid_date));
   const statusLabel = $derived(paymentLabel(status, tenant.due_date, new Date(), tenant.last_paid_date));
-
-  function toggleMore() {
-    onToggleMore?.(tenant);
-  }
-
   const panelId = $derived(`tenant-more-${tenant.id}`);
 </script>
 
 <li class="card tenant-item">
-  <!-- The whole header zone (name + room + badge) opens the details modal. -->
-  <button type="button" class="tenant-head" onclick={() => onOpenDetails?.(tenant)}>
-    <span class="tenant-id">
-      <span class="tenant-name">
-        <span class="tenant-name-text">{tenant.name}</span>
-        <span class="name-chevron" aria-hidden="true">›</span>
-      </span>
-      <span class="tenant-room">{roomLabel(tenant.room_number)}</span>
-    </span>
-    {#if !archived}
-      <span class="pay-badge pay-{status}" title={statusLabel}>
-        {statusLabel}
-      </span>
-    {/if}
-    {#if (tenant.amenity_balance ?? 0) > 0}
-      <span class="pay-badge" style="background: var(--fill); color: var(--label-2);" title="Amenity Balance">Amenity {phpPesoPrecise(tenant.amenity_balance)}</span>
-    {/if}
-  </button>
-
-  <div class="tenant-band" class:expanded>
-    {#if !archived && onPay}
-      <button class="btn btn-paid btn-full" onclick={() => onPay(tenant)}>Record Payment</button>
-    {/if}
-
-    <button
-      type="button"
-      class="more-toggle"
-      aria-expanded={expanded}
-      aria-controls={panelId}
-      onclick={toggleMore}
-    >
-      <span>{expanded ? "Less options" : "More options"}</span>
-      <span class="chevron" aria-hidden="true">▾</span>
+  <div class="tenant-heading">
+    <button type="button" class="tenant-details" onclick={() => onOpenDetails?.(tenant)}>
+      <span class="name"><strong>{tenant.name}</strong><Icon icon={ChevronRight} size={16} /></span>
+      <span class="room">{roomLabel(tenant.room_number)}</span>
     </button>
+    <button type="button" class="more-toggle" aria-label={`More options for ${tenant.name}`}
+      title="More options" aria-expanded={expanded} aria-controls={panelId} onclick={() => onToggleMore?.(tenant)}>
+      <Icon icon={Ellipsis} size={20} />
+    </button>
+  </div>
 
-    <!-- Always in the DOM so the height transition can run both ways; the
-         grid-template-rows 0fr→1fr trick collapses it visually. inert keeps
-         the hidden mini-buttons out of the tab order / a11y tree. -->
-    <div class="more-collapse" id={panelId} inert={!expanded} aria-hidden={!expanded}>
-      <div class="more-inner">
-        <div class="icon-grid">
-          <button type="button" class="mini" onclick={() => onHistory(tenant)}>
-            <span class="mini-icon" aria-hidden="true"><Icon icon={History} size={20} /></span>
-            <span class="mini-label">History</span>
-          </button>
-          {#if !archived && onEdit}
-            <button type="button" class="mini" onclick={() => onEdit(tenant)}>
-              <span class="mini-icon" aria-hidden="true"><Icon icon={Pencil} size={20} /></span>
-              <span class="mini-label">Edit</span>
-            </button>
-          {/if}
-          {#if !archived && onMoveOut}
-            <button type="button" class="mini danger" onclick={() => onMoveOut(tenant)}>
-              <span class="mini-icon" aria-hidden="true"><Icon icon={LogOut} size={20} /></span>
-              <span class="mini-label">Move Out</span>
-            </button>
-          {/if}
-          {#if archived && tenant.deposit_held > 0 && tenant.deposit_refunded === 0 && onDepositRefunded}
-            <button type="button" class="mini refund" onclick={() => onDepositRefunded(tenant)}>
-              <span class="mini-icon" aria-hidden="true"><Icon icon={HandCoins} size={20} /></span>
-              <span class="mini-label">Deposit Refunded</span>
-            </button>
-          {/if}
-          {#if archived && onDelete}
-            <button type="button" class="mini danger" onclick={() => onDelete(tenant)}>
-              <span class="mini-icon" aria-hidden="true"><Icon icon={Trash2} size={20} /></span>
-              <span class="mini-label">Delete</span>
-            </button>
-          {/if}
-        </div>
-      </div>
+  {#if !archived}
+    <div class="payment-row">
+      <span class="status" class:attention={status === 'yellow'} class:overdue={status === 'red'}>{statusLabel}</span>
+      {#if onPay}
+        <button type="button" class="record-payment" onclick={() => onPay(tenant)}><span>Record payment</span></button>
+      {/if}
+    </div>
+  {/if}
+
+  <div id={panelId} hidden={!expanded}>
+    <div class="options">
+      <button type="button" onclick={() => onHistory(tenant)}>History</button>
+      {#if !archived && onEdit}
+        <button type="button" onclick={() => onEdit(tenant)}>Edit</button>
+      {/if}
+      {#if !archived && onMoveOut}
+        <button type="button" onclick={() => onMoveOut(tenant)}>Move out</button>
+      {/if}
+      {#if archived && tenant.deposit_held > 0 && tenant.deposit_refunded === 0 && onDepositRefunded}
+        <button type="button" onclick={() => onDepositRefunded(tenant)}>Deposit refunded</button>
+      {/if}
+      {#if archived && onDelete}
+        <button type="button" class="danger" onclick={() => onDelete(tenant)}>Delete</button>
+      {/if}
     </div>
   </div>
 </li>
 
 <style>
-  /* ---- tappable header zone ---- */
-  .tenant-head {
-    display: flex;
-    align-items: flex-start;
-    justify-content: space-between;
-    gap: 12px;
-    width: 100%;
-    padding: 0;
-    border: none;
-    border-radius: 8px;
+  .tenant-item button {
     background: transparent;
-    font-family: inherit;
-    text-align: left;
+    border: 0;
+    border-radius: var(--radius-control);
+    color: inherit;
+    font: inherit;
+    min-height: 44px;
     cursor: pointer;
-    transition: transform 0.12s cubic-bezier(0.23, 1, 0.32, 1);
-    -webkit-tap-highlight-color: transparent;
   }
-
-  .tenant-head:active {
-    transform: scale(0.99);
-  }
-
-  .tenant-head:focus-visible {
-    outline: 2px solid var(--accent);
-    outline-offset: -2px;
-  }
-
-  .tenant-id {
+  .tenant-item button:focus-visible { outline: 2px solid var(--accent); }
+  .tenant-item button:active { background: var(--fill); }
+  .tenant-heading, .payment-row {
     display: flex;
-    flex-direction: column;
-    gap: 2px;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2);
+  }
+  .tenant-item .tenant-details {
     flex: 1;
     min-width: 0;
+    padding: 0;
+    text-align: start;
   }
-
-  .tenant-name {
-    display: flex;
-    align-items: center;
-    gap: 4px;
-    min-width: 0;
-    font-size: 1.05rem;
-    font-weight: 700;
-    line-height: 1.3;
-    color: var(--label);
-  }
-
-  /* Long names truncate to one line; the chevron always stays visible. */
-  .tenant-name-text {
-    overflow: hidden;
-    white-space: nowrap;
-    text-overflow: ellipsis;
-    min-width: 0;
-  }
-
-  .name-chevron {
-    flex-shrink: 0;
-    font-size: 1rem;
-    line-height: 1;
-    color: var(--label-3);
-  }
-
-  .tenant-room {
-    font-size: 0.85rem;
+  .name { display: flex; align-items: center; gap: var(--space-1); color: var(--label-2); }
+  .name strong { font-size: 1.0625rem; line-height: 1.3; color: var(--label); overflow-wrap: anywhere; }
+  .room { display: block; margin-top: var(--space-1); color: var(--label-2); font-size: .875rem; overflow-wrap: anywhere; }
+  .tenant-item .more-toggle { display: grid; place-items: center; min-width: 44px; color: var(--label-2); }
+  .more-toggle[aria-expanded="true"] { background: var(--fill); }
+  .payment-row { flex-wrap: wrap; margin-top: var(--space-2); }
+  .status {
     color: var(--label-2);
-  }
-
-  .pay-badge {
-    padding: 3px 12px;
-    border-radius: 999px;
-    font-size: 0.75rem;
-    font-weight: 700;
-    text-transform: uppercase;
-    letter-spacing: 0.03em;
-    flex-shrink: 0;
-  }
-  .pay-green {
-    color: var(--green-deep);
-    background: var(--green-soft);
-  }
-  .pay-yellow {
-    color: var(--amber-deep);
-    background: var(--amber-soft);
-  }
-  .pay-red {
-    color: var(--red-deep);
-    background: var(--red-soft);
-  }
-
-  /* ---- bottom action band (full card width, separated by a divider) ---- */
-  .tenant-band {
-    margin-top: 12px;
-    padding-top: 12px;
-    border-top: 1px solid var(--separator);
-  }
-
-  .btn-full {
-    width: 100%;
-  }
-
-  .more-toggle {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: 6px;
-    width: 100%;
-    min-height: 44px;
-    margin-top: 6px;
-    padding: 4px 8px;
-    border: none;
-    border-radius: 8px;
-    background: transparent;
-    font-family: inherit;
-    font-size: 0.85rem;
+    font-size: .8125rem;
     font-weight: 600;
-    color: var(--label-2);
-    cursor: pointer;
-    transition:
-      transform 0.12s cubic-bezier(0.23, 1, 0.32, 1),
-      color 0.15s ease;
-    -webkit-tap-highlight-color: transparent;
+    font-variant-numeric: tabular-nums;
   }
-
-  .more-toggle:active {
-    transform: scale(0.97);
-  }
-
-  .chevron {
-    display: inline-block;
-    font-size: 0.65rem;
-    line-height: 1;
-    transition: transform 0.2s ease;
-  }
-
-  .tenant-band.expanded .chevron {
-    transform: rotate(180deg);
-  }
-
-  /* ---- expand/collapse: 0fr→1fr row + opacity fade ---- */
-  .more-collapse {
-    display: grid;
-    grid-template-rows: 0fr;
-    transition: grid-template-rows 0.25s ease;
-  }
-
-  .tenant-band.expanded .more-collapse {
-    grid-template-rows: 1fr;
-  }
-
-  .more-inner {
-    overflow: hidden;
-    min-height: 0;
-    opacity: 0;
-    transition: opacity 0.2s ease;
-  }
-
-  .tenant-band.expanded .more-inner {
-    opacity: 1;
-  }
-
-  .icon-grid {
-    display: grid;
-    grid-auto-flow: column;
-    grid-auto-columns: 1fr;
-    gap: 4px;
-    padding: 10px 0 2px;
-  }
-
-  /* ---- compact icon buttons (icon 18px, label 11px) ---- */
-  .mini {
-    display: flex;
-    flex-direction: column;
+  .status.attention { color: var(--amber-deep); }
+  .status.overdue, .options .danger { color: var(--red-deep); }
+  .tenant-item .record-payment {
+    display: inline-grid;
     align-items: center;
-    gap: 3px;
-    padding: 8px 4px;
-    border: none;
-    border-radius: 8px;
-    background: transparent;
-    font-family: inherit;
-    color: var(--label-2);
-    cursor: pointer;
-    transition:
-      transform 0.12s cubic-bezier(0.23, 1, 0.32, 1),
-      color 0.15s ease;
-    -webkit-tap-highlight-color: transparent;
-  }
-
-  .mini:active {
-    transform: scale(0.94);
-  }
-
-  .mini-icon {
-    display: grid;
-    place-items: center;
-  }
-
-  .mini-label {
-    font-size: 11px;
+    margin-inline-start: auto;
+    max-width: 100%;
+    padding: 0;
+    font-size: .875rem;
     font-weight: 600;
-    line-height: 1.35;
-    text-align: center;
+    color: var(--accent-deep);
   }
-
-  .mini.danger {
-    color: var(--red-deep);
-  }
-
-  .mini.refund {
-    color: var(--green-deep);
-  }
-
-  .more-toggle:focus-visible,
-  .mini:focus-visible {
-    outline: 2px solid var(--accent);
-    outline-offset: -2px;
-  }
-
-  @media (prefers-reduced-motion: reduce) {
-    .more-collapse,
-    .more-inner,
-    .chevron {
-      transition: none;
-    }
-    .more-toggle:active,
-    .mini:active,
-    .tenant-head:active {
-      transform: none;
-    }
+  .record-payment span { background: var(--accent-soft); border-radius: var(--radius-control); padding: .375em .875em; }
+  .record-payment:active span { background: var(--fill); }
+  .options { display: flex; flex-wrap: wrap; gap: var(--space-1); margin-top: var(--space-2); border-top: 1px solid var(--separator); padding-top: var(--space-1); }
+  .options button { flex: 1 1 auto; padding: var(--space-1) var(--space-2); font-size: .875rem; font-weight: 600; }
+  @media (hover: hover) {
+    .tenant-item button:hover { background: var(--fill); }
+    .tenant-item .record-payment:hover { background: transparent; }
+    .record-payment:hover span { text-decoration: underline; }
   }
 </style>
